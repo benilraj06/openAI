@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>NeuroWasm — Neural Networks in your browser</title>
+  <meta name="description" content="Train and explore neural networks live in your browser. A Rust neural-network engine compiled to WebAssembly, packaged as an installable offline PWA.">
+  <meta name="theme-color" content="#0b0f1a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="28" height="28">
+      <span>Neuro<b>Wasm</b></span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="playground" aria-selected="true">Playground</button>
+      <button role="tab" data-tab="digits">Digit Vision</button>
+      <button role="tab" data-tab="bench">WASM vs JS</button>
+      <button role="tab" data-tab="about">How it works</button>
+    </nav>
+    <div class="status">
+      <span id="engine-status" class="pill">Loading engine…</span>
+      <span id="net-status" class="pill" hidden>Offline</span>
+      <button id="install-btn" class="btn small accent" hidden>Install app</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= PLAYGROUND ================= -->
+    <section id="tab-playground" class="tab-panel" role="tabpanel">
+      <div class="toolbar">
+        <div class="transport">
+          <button id="pg-reset" class="icon-btn" title="Reset weights" aria-label="Reset weights">
+            <svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+          </button>
+          <button id="pg-play" class="icon-btn play" title="Train / pause" aria-label="Train or pause">
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+          </button>
+          <button id="pg-step" class="icon-btn" title="Single step" aria-label="Single training step">
+            <svg viewBox="0 0 24 24"><path d="M6 5v14l9-7zM16 5h2v14h-2z"/></svg>
+          </button>
+        </div>
+        <div class="stat"><label>Epoch</label><output id="pg-epoch">0</output></div>
+        <label class="field">Speed
+          <select id="pg-speed">
+            <option value="1" selected>1 epoch/frame</option><option value="5">5 epochs/frame</option>
+            <option value="25">25 epochs/frame</option><option value="0">Max (WASM flat-out)</option>
+          </select>
+        </label>
+        <label class="field">Learning rate
+          <select id="pg-lr">
+            <option>0.0003</option><option>0.001</option><option>0.003</option>
+            <option selected>0.01</option><option>0.03</option><option>0.1</option><option>0.3</option>
+          </select>
+        </label>
+        <label class="field">Activation
+          <select id="pg-act">
+            <option value="tanh" selected>Tanh</option><option value="relu">ReLU</option>
+            <option value="leaky">Leaky ReLU</option><option value="sigmoid">Sigmoid</option>
+            <option value="linear">Linear</option>
+          </select>
+        </label>
+        <label class="field">Optimizer
+          <select id="pg-opt"><option value="adam" selected>Adam</option><option value="sgd">SGD + momentum</option></select>
+        </label>
+        <label class="field">L2
+          <select id="pg-l2"><option value="0" selected>0</option><option>0.0001</option><option>0.001</option><option>0.01</option></select>
+        </label>
+        <label class="field">Batch
+          <select id="pg-batch"><option>1</option><option>8</option><option selected>16</option><option>32</option><option>64</option></select>
+        </label>
+      </div>
+
+      <div class="pg-grid">
+        <aside class="card pg-data">
+          <h3>Data</h3>
+          <div id="pg-datasets" class="dataset-picker"></div>
+          <label class="range">Noise <output id="pg-noise-v">10</output>
+            <input id="pg-noise" type="range" min="0" max="50" value="10"></label>
+          <label class="range">Training split <output id="pg-split-v">70%</output>
+            <input id="pg-split" type="range" min="20" max="90" step="10" value="70"></label>
+          <button id="pg-regen" class="btn">Regenerate</button>
+          <p class="hint">Tip: click on the output plot to add points (Shift-click for the other class).</p>
+        </aside>
+
+        <div class="card pg-network">
+          <div class="net-head">
+            <h3>Network</h3>
+            <div class="layer-ctl">
+              <button id="pg-layer-minus" class="icon-btn sm" aria-label="Remove hidden layer">−</button>
+              <span id="pg-layer-count">2 hidden layers</span>
+              <button id="pg-layer-plus" class="icon-btn sm" aria-label="Add hidden layer">+</button>
+            </div>
+            <span id="pg-params" class="muted"></span>
+          </div>
+          <div id="pg-net" class="net-view"></div>
+          <p class="hint">Each square shows what that neuron "sees" across the input plane. Line thickness = weight magnitude; colour = sign. Use the ± buttons above a layer to change its width.</p>
+        </div>
+
+        <aside class="card pg-output">
+          <h3>Output</h3>
+          <div class="metrics">
+            <div><label>Train loss</label><output id="pg-train-loss">–</output></div>
+            <div><label>Test loss</label><output id="pg-test-loss">–</output></div>
+            <div><label>Test acc.</label><output id="pg-test-acc">–</output></div>
+          </div>
+          <canvas id="pg-loss" class="loss-chart" width="300" height="70"></canvas>
+          <canvas id="pg-plot" class="plot" width="320" height="320"></canvas>
+          <div class="legend"><span class="sw c0"></span>Class A <span class="sw c1"></span>Class B
+            <label class="check"><input id="pg-show-test" type="checkbox"> Show test data</label></div>
+          <div class="perf muted" id="pg-perf"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= DIGITS ================= -->
+    <section id="tab-digits" class="tab-panel" role="tabpanel" hidden>
+      <div class="digits-grid">
+        <div class="card">
+          <h3>1 · Train a vision model</h3>
+          <p>A 784 → 128 → 64 → 10 network is trained <em>entirely on your device</em>, inside a Web Worker running the WASM engine. Training images are synthesised on the fly by rendering digits in many fonts, weights, rotations and stroke widths — no dataset download needed.</p>
+          <div class="row">
+            <label class="field">Samples
+              <select id="dg-samples"><option value="6000">6 000</option><option value="12000" selected>12 000</option><option value="24000">24 000</option></select>
+            </label>
+            <label class="field">Epochs
+              <select id="dg-epochs"><option>3</option><option selected>6</option><option>10</option></select>
+            </label>
+            <button id="dg-train" class="btn accent">Train model</button>
+          </div>
+          <div class="progress"><div id="dg-progress"></div></div>
+          <div id="dg-log" class="log muted">Not trained yet.</div>
+          <canvas id="dg-curve" class="loss-chart" width="420" height="90"></canvas>
+          <h4>Sample training images</h4>
+          <canvas id="dg-samples-view" class="samples" width="448" height="56"></canvas>
+        </div>
+
+        <div class="card">
+          <h3>2 · Draw a digit</h3>
+          <div class="draw-wrap">
+            <canvas id="dg-pad" class="pad" width="280" height="280" aria-label="Drawing pad"></canvas>
+            <div class="draw-side">
+              <div class="prediction">
+                <div class="big" id="dg-guess">?</div>
+                <div class="muted" id="dg-conf">Draw 0–9</div>
+              </div>
+              <div class="mini-wrap">
+                <label class="muted">Network input (28×28)</label>
+                <canvas id="dg-mini" width="28" height="28" class="mini"></canvas>
+              </div>
+              <button id="dg-clear" class="btn">Clear</button>
+            </div>
+          </div>
+          <div id="dg-bars" class="bars"></div>
+        </div>
+
+        <div class="card span2">
+          <h3>3 · Look inside</h3>
+          <p class="muted">First-layer weights of the trained model: each tile is one of the 128 neurons, showing which pixels excite (blue) or inhibit (orange) it. The glow beneath shows how strongly each neuron fires for your drawing.</p>
+          <canvas id="dg-filters" class="filters" width="1024" height="240"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= BENCH ================= -->
+    <section id="tab-bench" class="tab-panel" role="tabpanel" hidden>
+      <div class="card bench">
+        <h3>WebAssembly vs. plain JavaScript</h3>
+        <p>Neural networks are mostly matrix multiplication. This benchmark multiplies two random <em>N×N</em> matrices with the same algorithm in Rust→WASM (SIMD enabled) and in hand-written JavaScript, on this device.</p>
+        <div class="row">
+          <label class="field">Matrix size
+            <select id="bn-size"><option>128</option><option selected>256</option><option>384</option><option>512</option></select>
+          </label>
+          <button id="bn-run" class="btn accent">Run benchmark</button>
+        </div>
+        <div id="bn-results" class="bench-results"></div>
+        <p class="hint" id="bn-note"></p>
+      </div>
+    </section>
+
+    <!-- ================= ABOUT ================= -->
+    <section id="tab-about" class="tab-panel" role="tabpanel" hidden>
+      <div class="card about">
+        <h3>How it works</h3>
+        <ol class="arch">
+          <li><b>Rust engine.</b> A dependency-free multilayer perceptron (forward pass, back-propagation, softmax + cross-entropy, SGD-momentum and Adam, L2) written in Rust.</li>
+          <li><b>WebAssembly.</b> Compiled to <code>wasm32-unknown-unknown</code> with SIMD128, exported through a raw C ABI — about <span id="ab-size">45&nbsp;KB</span>, no glue framework.</li>
+          <li><b>Zero-copy data.</b> JavaScript writes training batches straight into WASM linear memory and reads activations and weights back for the live visualisations.</li>
+          <li><b>Web Workers.</b> Heavy training (Digit Vision) runs on a background thread so the UI stays at 60&nbsp;fps.</li>
+          <li><b>Progressive Web App.</b> A service worker pre-caches every asset, including the <code>.wasm</code> binary, so the app installs to your home screen and works fully offline. Trained models are saved in IndexedDB.</li>
+        </ol>
+        <h4>Privacy</h4>
+        <p>Nothing leaves your device. There is no server-side inference — every weight update and prediction happens locally.</p>
+        <h4>Glossary</h4>
+        <dl class="glossary">
+          <dt>Neuron</dt><dd>Computes a weighted sum of its inputs plus a bias, then applies a non-linear activation.</dd>
+          <dt>Activation</dt><dd>The non-linearity (ReLU, tanh, …) that lets networks model curved decision boundaries.</dd>
+          <dt>Loss</dt><dd>How wrong the predictions are. Training nudges every weight downhill on this surface.</dd>
+          <dt>Back-propagation</dt><dd>The chain rule applied layer by layer to get each weight's gradient efficiently.</dd>
+          <dt>Overfitting</dt><dd>When train loss keeps falling but test loss rises — the model memorises noise. L2 helps.</dd>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+</body>
+</html>
