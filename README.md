@@ -46,14 +46,15 @@ Open http://localhost:8080. Service workers need `localhost` or HTTPS. Use the
 `./build.sh` runs the engine's native unit tests (including a finite-difference
 gradient check) before building `web/nn.wasm`.
 
-## Deploy
+## Deploy (GitHub Pages)
 
-`web/` is a fully static site. `.github/workflows/pages.yml` builds the engine and
-deploys `web/` to GitHub Pages on every push to `main`. To use it, turn on Pages
-with "GitHub Actions" as the source in the repository settings.
+`web/` is a fully static site that uses only relative paths, so it works at
+`https://<user>.github.io/<repo>/`. `.github/workflows/pages.yml` runs on every push
+to `main`: it builds the engine, stamps the service-worker cache version with the
+commit SHA (so installed copies get the update prompt), and deploys `web/` to Pages.
 
-When you change any asset, bump `VERSION` in `web/sw.js` so installed copies update.
-Users then get a "new version available" prompt.
+One-time setup: **Settings → Pages → Source: GitHub Actions**, and make `main` the
+default branch (the `github-pages` environment only accepts deployments from it).
 
 ## Engine API (WASM exports)
 

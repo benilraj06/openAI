@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Deploy PWA to GitHub Pages
 
 on:
   push:
@@ -22,7 +22,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - run: ./build.sh
+      - name: Build WASM engine (runs unit tests first)
+        run: ./build.sh
+      - name: Stamp service-worker cache version so installed apps update
+        run: sed -i "s/const VERSION = '[^']*'/const VERSION = 'neurowasm-${GITHUB_SHA::8}'/" web/sw.js
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
