@@ -27,8 +27,6 @@ jobs:
       - name: Stamp service-worker cache version so installed apps update
         run: sed -i "s/const VERSION = '[^']*'/const VERSION = 'neurowasm-${GITHUB_SHA::8}'/" web/sw.js
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

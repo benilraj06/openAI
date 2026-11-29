@@ -53,8 +53,14 @@ gradient check) before building `web/nn.wasm`.
 to `main`: it builds the engine, stamps the service-worker cache version with the
 commit SHA (so installed copies get the update prompt), and deploys `web/` to Pages.
 
-One-time setup: **Settings → Pages → Source: GitHub Actions**, and make `main` the
-default branch (the `github-pages` environment only accepts deployments from it).
+One-time setup (recommended): **Settings → Pages → Source: GitHub Actions**, and make
+`main` the default branch (the `github-pages` environment only accepts deployments from it).
+The app is then served at `https://<user>.github.io/<repo>/`.
+
+If Pages is instead set to **Deploy from a branch** (`main`, `/ (root)`), it still works:
+the root `index.html` redirects to `web/`, and `.nojekyll` stops Jekyll processing.
+The service-worker version is not stamped automatically in that mode, so bump
+`VERSION` in `web/sw.js` by hand when you change assets.
 
 ## Engine API (WASM exports)
 
